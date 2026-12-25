@@ -272,10 +272,13 @@
 #define MCU_TEMP_CUTOFF_C            95 // Die temperature (referenced to the handle NTC at boot) above which the output is cut
 #define ENFORCE_HARDWARE_MAX_WATTAGE 1  // Always cap the PID output at HARDWARE_MAX_WATTAGE_X10 (also on DC input, where there is no PD supply limit)
 
-#define TIP_THERMAL_MASS         8   // X10 watts to raise 1 deg C in 1 second (only the BSP accessor uses it now, the PID below does the control)
-#define TIP_THERMAL_INERTIA      128 // Idem; with the self-decaying integrator this settled ~10 C below the set point (P-only near the set point, ~1.25 W per C)
-#define THERMAL_RUNAWAY_TIME_SEC 20
-#define THERMAL_RUNAWAY_TEMP_C   10
+#define TIP_THERMAL_MASS          8   // X10 watts to raise 1 deg C in 1 second (only the BSP accessor uses it now, the PID below does the control)
+#define TIP_THERMAL_INERTIA       128 // Idem; with the self-decaying integrator this settled ~10 C below the set point (P-only near the set point, ~1.25 W per C)
+#define THERMAL_RUNAWAY_TIME_SEC  10
+#define THERMAL_RUNAWAY_TEMP_C    10
+#define THERMAL_RUNAWAY_ENERGY_J  300 // Full power (73 W) gets there in 4 s, so a dead sensor is caught sooner than by the time alone
+#define THERMAL_RUNAWAY_MARGIN_C  1   // The PID below has an I term, so a reading that stays below the set point is not normal
+#define THERMAL_RUNAWAY_HOLD_X10W 250 // Holding takes ~12 W; above this check the sensor even if the reading is on target
 
 /*
  * PID instead of the self-decaying integrator: holding a C245 at 350 C takes ~12 W, which the integrator could only

@@ -142,8 +142,18 @@ OperatingMode guiHandleDraw(void) {
     }
     break;
   case OperatingMode::ThermalRunaway:
-    /*TODO*/
-    newMode = OperatingMode::HomeScreen;
+    // The counter keeps the heater off until the target is cleared, so clear them in this order
+    currentTempTargetDegC       = 0;
+    heaterThermalRunawayCounter = 0;
+    // Pulling the tip out ends up here as well, that needs no warning. Otherwise it stays until a button is pressed.
+    if (context.scratch_state.state1 == 0) {
+      context.scratch_state.state1 = 1;
+      setBuzzer(true);
+    }
+    warnUser(translatedString(Tr->WarningThermalRunaway), buttons);
+    if (isTipDisconnected() || buttons != BUTTON_NONE) {
+      newMode = OperatingMode::HomeScreen;
+    }
     break;
   };
   return newMode;

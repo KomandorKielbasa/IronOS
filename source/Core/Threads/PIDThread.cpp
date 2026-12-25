@@ -30,8 +30,8 @@ int32_t                    powerSupplyWattageLimit     = 0;
 uint8_t                    heaterThermalRunawayCounter = 0;
 
 static int32_t getPIDResultX10Watts(TemperatureType_t set_point, TemperatureType_t current_value);
-static void    detectThermalRunaway(const TemperatureType_t currentTipTempInC, const uint32_t x10WattsOut);
-static void    setOutputx10WattsViaFilters(int32_t x10Watts);
+static bool    detectThermalRunaway(const TemperatureType_t currentTipTempInC, const TemperatureType_t targetTempInC, const uint32_t x10WattsOut);
+static void    setOutputx10WattsViaFilters(int32_t x10Watts, bool allowKeepAwakePulse);
 int32_t        getX10WattageLimits();
 
 /* StartPIDTask function */
@@ -115,11 +115,12 @@ void startPIDTask(void const *argument __unused) {
         }
 
         x10WattsOut = getPIDResultX10Watts(PIDTempTarget, currentTipTempInC);
-        detectThermalRunaway(currentTipTempInC, x10WattsOut);
-      } else {
-        detectThermalRunaway(currentTipTempInC, 0);
       }
-      setOutputx10WattsViaFilters(x10WattsOut);
+      const bool heaterCheck = detectThermalRunaway(currentTipTempInC, PIDTempTarget > 0 ? PIDTempTarget : 0, x10WattsOut);
+      if (heaterCheck) {
+        x10WattsOut = 0;
+      }
+      setOutputx10WattsViaFilters(x10WattsOut, !heaterCheck);
     } else {
       // ADC interrupt timeout
       setTipPWM(0, false);
@@ -280,59 +281,108 @@ int32_t getPIDResultX10Watts(TemperatureType_t set_point, TemperatureType_t curr
 }
 
 /*
- * Detection of thermal runaway
- * The goal of this is to handle cases where something has gone wrong
- * 1. The tip MOSFET is broken, so power is being constantly applied to the tip
- * a. This can show as temp being stuck at max
- * b. Or temp rising when the heater is off
- * 2. Broken temperature sense
- * a. Temp is stuck at a value
- * These boil down to either a constantly rising temperature or a temperature that is stuck at a value
- * These are both covered; but looking at the eye/delta between min and max temp seen
+ * Detection of a tip temperature reading that does not follow the heater (broken / shorted / slipped sensor).
+ * A reading that stays below the set point makes the controller heat forever, so this has to work all the time and
+ * not only during the first heat-up.
+ *
+ * While the output is on, the reading has to rise by THERMAL_RUNAWAY_TEMP_C within THERMAL_RUNAWAY_TIME_SEC (or within
+ * THERMAL_RUNAWAY_ENERGY_J, whichever comes first) for as long as it is below the set point. Not rising is not a fault
+ * by itself: a small tip on a ground plane, or a weak supply, does the same. So the heater is then switched off for a
+ * moment. A live sensor sees the tip cool down, usually within a few hundred ms, and heating continues. A reading that
+ * does not move within THERMAL_RUNAWAY_PROBE_SEC is a fault.
+ *
+ * Holding the set point is normal and never checked, except when it takes more than THERMAL_RUNAWAY_HOLD_X10W: a
+ * reading stuck close to the set point winds up the integral term of the PID.
+ *
+ * A MOSFET that is stuck on can not be switched off from here.
  */
-void detectThermalRunaway(const TemperatureType_t currentTipTempInC, const uint32_t x10WattsOut) {
+#ifndef THERMAL_RUNAWAY_MARGIN_C
+#define THERMAL_RUNAWAY_MARGIN_C 30 // Closer than this to the set point counts as holding it. Controllers without an I term settle below it
+#endif
+#ifndef THERMAL_RUNAWAY_PROBE_SEC
+#define THERMAL_RUNAWAY_PROBE_SEC 8 // Waiting costs nothing, the heater is off
+#endif
+#ifndef THERMAL_RUNAWAY_PROBE_DROP_C
+#define THERMAL_RUNAWAY_PROBE_DROP_C 4 // More than the noise of the reading
+#endif
 
-  static TemperatureType_t tiptempMin         = 0xFFFF; // Min tip temp seen
-  static TemperatureType_t tipTempMax         = 0;      // Max tip temp seen while heater is on
-  bool                     thisCycleIsHeating = x10WattsOut > 0;
-  static TickType_t        heatCycleStart     = 0;
+// Returns true while the heater has to stay off for the check
+bool detectThermalRunaway(const TemperatureType_t currentTipTempInC, const TemperatureType_t targetTempInC, const uint32_t x10WattsOut) {
+  static enum : uint8_t { IDLE, CHECKING, PROBING } state; // CHECKING: a heating window is open. PROBING: heater off, waiting for the reading to drop
+  static TemperatureType_t reference;                      // Lowest reading of the window; highest one of the probe
+  static TickType_t        start;
+#ifdef THERMAL_RUNAWAY_ENERGY_J
+  static TickType_t last;
+  static uint32_t   energy; // x10 W * ticks
+#endif
 
-  static bool haveSeenDelta = false;
+  const TickType_t now = xTaskGetTickCount();
 
   // Check for readings being pegged at the top of the ADC while the heater is off
-  if (!thisCycleIsHeating && (getTipRawTemp(0) > (ADC_MAX_READING - 8)) && heaterThermalRunawayCounter < 255) {
+  if (x10WattsOut == 0 && (getTipRawTemp(0) > (ADC_MAX_READING - 8)) && heaterThermalRunawayCounter < 255) {
     heaterThermalRunawayCounter++;
   }
 
-  if (haveSeenDelta) {
-    return;
+  if (targetTempInC == 0) {
+    state = IDLE;
+    return false;
   }
 
-  if (currentTipTempInC < tiptempMin) {
-    tiptempMin = currentTipTempInC;
-  }
-  if (thisCycleIsHeating && currentTipTempInC > tipTempMax) {
-    tipTempMax = currentTipTempInC;
-  }
-  if (thisCycleIsHeating) {
-    if (heatCycleStart == 0) {
-      heatCycleStart = xTaskGetTickCount();
+  if (state == PROBING) {
+    if (currentTipTempInC > reference) {
+      reference = currentTipTempInC;
     }
-  } else {
-    heatCycleStart = 0;
-  }
-
-  if ((xTaskGetTickCount() - heatCycleStart) > (THERMAL_RUNAWAY_TIME_SEC * TICKS_SECOND)) {
-    if (tipTempMax > tiptempMin) {
-      // Have been heating for min seconds, check if the delta is large enough
-      TemperatureType_t delta = tipTempMax - tiptempMin;
-      haveSeenDelta           = true;
-
-      if (delta < THERMAL_RUNAWAY_TEMP_C && heaterThermalRunawayCounter < 255) {
-        heaterThermalRunawayCounter++;
-      }
+    if (reference - currentTipTempInC >= THERMAL_RUNAWAY_PROBE_DROP_C) {
+      state = IDLE; // The sensor works
+      return false;
     }
+    if (now - start > THERMAL_RUNAWAY_PROBE_SEC * TICKS_SECOND) {
+      heaterThermalRunawayCounter = 255; // Keeps the output off until the UI has shown the warning
+      state                       = IDLE;
+    }
+    return true;
   }
+
+  bool holding = currentTipTempInC + THERMAL_RUNAWAY_MARGIN_C >= targetTempInC;
+#ifdef THERMAL_RUNAWAY_HOLD_X10W
+  if (x10WattsOut > THERMAL_RUNAWAY_HOLD_X10W) {
+    holding = false;
+  }
+#endif
+  if (x10WattsOut == 0 || holding) {
+    state = IDLE;
+    return false;
+  }
+
+  if (state == IDLE || currentTipTempInC >= reference + THERMAL_RUNAWAY_TEMP_C) {
+    // First cycle, or the tip is warming up as it should: start over from here
+    state     = CHECKING;
+    reference = currentTipTempInC;
+    start     = now;
+#ifdef THERMAL_RUNAWAY_ENERGY_J
+    last   = now;
+    energy = 0;
+#endif
+    return false;
+  }
+  if (currentTipTempInC < reference) {
+    reference = currentTipTempInC;
+  }
+
+  bool suspicious = now - start > THERMAL_RUNAWAY_TIME_SEC * TICKS_SECOND;
+#ifdef THERMAL_RUNAWAY_ENERGY_J
+  energy += x10WattsOut * (now - last);
+  last = now;
+  if (energy > THERMAL_RUNAWAY_ENERGY_J * 10UL * TICKS_SECOND) {
+    suspicious = true;
+  }
+#endif
+  if (suspicious) {
+    state     = PROBING;
+    reference = currentTipTempInC;
+    start     = now;
+  }
+  return suspicious;
 }
 
 int32_t getX10WattageLimits() {
@@ -367,7 +417,7 @@ int32_t getX10WattageLimits() {
   return limit;
 }
 
-void setOutputx10WattsViaFilters(int32_t x10WattsOut) {
+void setOutputx10WattsViaFilters(int32_t x10WattsOut, bool allowKeepAwakePulse) {
   static TickType_t lastPowerPulseStart = 0;
   static TickType_t lastPowerPulseEnd   = 0;
 #ifdef SLEW_LIMIT
@@ -384,7 +434,7 @@ void setOutputx10WattsViaFilters(int32_t x10WattsOut) {
     }
 
     // If current PID is less than the pulse level, check if we want to constrain to the pulse as the floor
-    if (x10WattsOut < getSettingValue(SettingsOptions::KeepAwakePulse) && xTaskGetTickCount() < lastPowerPulseEnd) {
+    if (allowKeepAwakePulse && x10WattsOut < getSettingValue(SettingsOptions::KeepAwakePulse) && xTaskGetTickCount() < lastPowerPulseEnd) {
       x10WattsOut = getSettingValue(SettingsOptions::KeepAwakePulse);
     }
   }

@@ -15,6 +15,10 @@ OperatingMode gui_SolderingSleepingMode(const ButtonState buttons, guiContext *c
   }
 #endif
 
+  if (heaterThermalRunawayCounter > 8) {
+    return OperatingMode::ThermalRunaway;
+  }
+
   if (cxt->scratch_state.state4) {
     // Hibernating mode
     currentTempTargetDegC = 0;

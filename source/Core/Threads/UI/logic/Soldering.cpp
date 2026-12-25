@@ -166,9 +166,7 @@ OperatingMode gui_solderingMode(const ButtonState buttons, guiContext *cxt) {
   }
 
   if (heaterThermalRunawayCounter > 8) {
-    currentTempTargetDegC       = 0; // heater control off
-    heaterThermalRunawayCounter = 0;
-    cxt->transitionMode         = TransitionAnimation::Right;
+    cxt->transitionMode = TransitionAnimation::Right;
     return OperatingMode::ThermalRunaway;
   }
   return handleSolderingButtons(buttons, cxt);
