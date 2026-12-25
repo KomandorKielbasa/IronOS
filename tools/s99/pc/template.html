@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>S99: live memory</title>
+<!-- English is the text of the page. Polish is in the data-pl attributes here and in T("English", "Polish") in the scripts -->
+<style>
+:root{--page:#f4f5f3;--card:#fff;--text:#1d2321;--quiet:#66706c;--line:#d5dad7;--accent:#0b6e5f;--changed:#ffd36b;--error:#b3261e}
+@media(prefers-color-scheme:dark){:root{--page:#151918;--card:#1e2422;--text:#e4e9e6;--quiet:#93a09a;--line:#35403b;--accent:#58c7b1;--changed:#8a6200;--error:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0 8px 0 0}h2{font-size:15px;margin:0 0 10px}#status{color:var(--quiet);flex:1 1 20em}#status.error{color:var(--error)}
+main{display:grid;grid-template-columns:minmax(0,auto) minmax(280px,1fr);gap:16px;padding:16px 20px;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+section.wide{grid-column:1/-1}.column{display:grid;gap:16px;min-width:0}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 11px}
+button{cursor:pointer}button:hover:enabled{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}button.selected{border-color:var(--accent);color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+#hexBox{overflow-x:auto}#hex{font:14px/1.5 Consolas,"Cascadia Mono",monospace;border-collapse:collapse;white-space:nowrap}
+#hex td{padding:0 3px}#hex td.address{color:var(--quiet);padding-right:12px}#hex td.ascii{padding-left:12px;white-space:pre}#hex td.middle{padding-left:12px}
+#hex.ram td.byte{cursor:pointer}#hex.ram td.byte:hover{outline:1px solid var(--accent)}.changed{background:var(--changed)}
+#address,#from,#count,#newBytes{font-family:Consolas,monospace;width:9.5em}#newBytes{width:15em}
+#variables td:first-child{overflow-wrap:anywhere}
+#variables{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#variables td{padding:2px 6px;border-bottom:1px solid var(--line)}#variables td:last-child{text-align:right;font-family:Consolas,monospace}
+#variableList{max-height:460px;overflow:auto}progress{width:100%;accent-color:var(--accent)}
+#tuneText{width:100%;margin-top:8px;font:13px ui-monospace,Consolas,monospace;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}
+#timetable{border-collapse:collapse;margin-top:8px}#timetable th,#timetable td{border:1px solid var(--line);padding:4px 10px;text-align:left;white-space:nowrap}
+dialog{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:10px;max-width:440px;padding:20px}dialog::backdrop{background:#0007}
+.quiet{color:var(--quiet);font-size:13px}.errorText{color:var(--error)}label{display:inline-flex;gap:6px;align-items:center}
+</style></head><body>
+<header><h1 data-pl="S99: pamięć na żywo">S99: live memory</h1><button id="connect" class="main" data-pl="Połącz">Connect</button>
+<span id="status" role="status" data-pl="Na ekranie głównym lutownicy kliknij oba klawisze, wybierz USB, kliknij +. Potem Połącz tutaj.">On the home screen of the iron press both buttons, choose USB, press +. Then Connect here.</span>
+<select id="language" aria-label="Language / Język"><option value="en">English</option><option value="pl">Polski</option></select></header>
+<main>
+<!-- if backup -->
+<section class="wide"><h2 data-pl="Kopia ustawień">Backup of the settings</h2><div class="row"><input type="file" id="backupFile" accept=".json,application/json" hidden><button id="backupSave" class="main" disabled data-pl="1. Zapisz kopię">1. Save a backup</button><button id="backupChoose" data-pl="2. Wybierz plik kopii">2. Choose a backup file</button><button id="backupRestore" disabled data-pl="3. Przywróć">3. Restore</button></div>
+<div id="backupResult" role="status" data-pl="Każde wgranie programu kasuje ustawienia, groty, liczniki, melodie i plan. Przed wgraniem zapisz kopię, po wgraniu ją przywróć.">Every firmware update erases the settings, tips, counters, tunes and timetable. Save a backup before it, restore it afterwards.</div></section>
+<!-- end -->
+<!-- if owntunes -->
+<section class="wide"><h2 data-pl="Własne melodie">Own tunes</h2><div class="row"><button id="tunesUpload" class="main" disabled data-pl="Wgraj do lutownicy">Upload to the iron</button><button id="tunesRead" disabled data-pl="Odczytaj z lutownicy">Read from the iron</button></div>
+<textarea id="tuneText" rows="4" spellcheck="false" aria-label="RTTTL" placeholder="Scale:d=8,o=5,b=140:c,d,e,f,g,a,b,4c6"></textarea>
+<div id="tunesResult" role="status" data-pl="Wklej melodie RTTTL, każdą w osobnej linii. Wgranie zastępuje poprzednie własne melodie.">Paste RTTTL tunes, one per line. Uploading replaces the previous own tunes.</div></section>
+<!-- end -->
+<!-- if timetable -->
+<section class="wide"><h2 data-pl="Plan lekcji">Timetable</h2><div class="row"><input type="file" id="timetableFile" accept=".csv,.txt,text/csv" hidden><button id="timetableChoose" class="main" data-pl="1. Wybierz plik CSV">1. Choose a CSV file</button><button id="timetableUpload" class="main" disabled data-pl="2. Wgraj do lutownicy">2. Upload to the iron</button><button id="timetableExample" data-pl="Pobierz wzór">Download an example</button><button id="timeSet" disabled data-pl="Ustaw godzinę">Set the time</button></div>
+<div id="timetableResult" role="status" data-pl="Wzór otworzysz w Excelu. Wpisz swoje lekcje i zapisz jako CSV.">The example opens in Excel. Enter your lessons and save it as CSV.</div>
+<div id="timeResult" class="quiet" role="status" data-pl="Po połączeniu lutownica sama dostanie godzinę z komputera.">Once connected, the iron gets the time from the computer.</div><div style="overflow-x:auto"><table id="timetable"></table></div></section>
+<!-- end -->
+<section><div class="row" id="regions"></div>
+<div class="row"><label><span data-pl="Adres">Address</span> <input id="address" value="20000000" spellcheck="false"></label><button id="go" data-pl="Pokaż">Show</button><button id="back" aria-label="Previous page">◀</button><button id="forward" aria-label="Next page">▶</button>
+<label><input type="checkbox" id="live" checked> <span data-pl="na żywo">live</span></label><span class="quiet" id="rate"></span></div>
+<div id="hexBox"><table id="hex"></table></div><p class="quiet" id="hexNote"></p></section>
+<div class="column">
+<section><h2 data-pl="Zrzut do pliku">Dump to a file</h2><div class="row" id="dumps"></div>
+<div class="row"><label><span data-pl="Od">From</span> <input id="from" value="08000000" spellcheck="false"></label><label><span data-pl="Bajtów">Bytes</span> <input id="count" value="1024" spellcheck="false"></label><button id="dumpRange" data-pl="Zapisz zakres">Save the range</button></div>
+<progress id="progress" max="1" value="0" hidden></progress><div id="dumpResult" class="quiet" role="status"></div></section>
+<section><h2 data-pl="Zmienne na żywo">Live variables</h2><div class="row"><input id="filter" placeholder="Search, e.g. temp" aria-label="Search"></div><div id="variableList"><table id="variables"></table></div><div id="variableNote" class="quiet"></div></section>
+</div></main>
+<dialog id="editor"><h2 id="editorTitle"></h2><p><span data-pl="Teraz:">Now:</span> <b id="oldBytes"></b></p><p><label><span data-pl="Nowe bajty (hex)">New bytes (hex)</span> <input id="newBytes" spellcheck="false" autocomplete="off"></label></p>
+<p class="quiet" data-pl="Zły zapis może zawiesić program lutownicy. Pomaga odłączenie zasilania. Flash i ustawienia zostają nietknięte.">A wrong value can hang the iron. Unplugging the power helps. The flash and the settings stay untouched.</p>
+<p><label><input type="checkbox" id="agree"> <span data-pl="Chcę zmienić RAM">I want to change the RAM</span></label></p><p id="editorError" class="errorText"></p>
+<div class="row"><button id="write" class="main" disabled data-pl="Zapisz">Write</button><button id="cancel" data-pl="Anuluj">Cancel</button></div></dialog>
+<script>
+"use strict";
+/*CONSTANTS*/
+/*SCRIPTS*/
+updateButtons();
+</script></body></html>

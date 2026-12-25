@@ -1,0 +1,37 @@
+# What goes into the .hex file: change yes to no or the other way round, and save.
+# The sizes are approximate.
+
+language    = PL    # EN or PL
+
+# Soldering
+truetemp    = yes   # True temperature of the 5.5 ohm tip (heating in portions), 1.5 KB
+calibration = yes   # Temperature calibration at 4 points, 1.7 KB
+profiles    = yes   # Profiles of 4 tips, 1.0 KB
+graph       = yes   # Graph of temperature and power while heating, 0.8 KB
+counters    = yes   # Counters of heating time and energy, 1.5 KB
+holdentry   = yes   # Add-ons also by holding both buttons, 0.0 KB
+
+# Games
+tetris      = yes   # Tetris, 1.5 KB
+racing      = yes   # Racing, 1.2 KB
+wolf        = yes   # Wolf and eggs, 1.3 KB
+arkanoid    = yes   # Arkanoid, 1.1 KB
+pong        = yes   # Pong, 0.7 KB
+snake       = yes   # Snake, 1.3 KB
+doom        = yes   # Mini Doom, 5.1 KB
+
+# Tools
+calculator  = yes   # BIN/HEX/DEC calculator, 1.8 KB
+dice        = yes   # Dice, 0.4 KB
+cheatsheet  = yes   # Electronics cheat sheet, 6.9 KB
+elements    = yes   # Periodic table, 9.5 KB
+tunes       = yes   # Tunes, 1.6 KB
+owntunes    = yes   # Own RTTTL tunes from the page, also turns on Tunes and USB, 0.6 KB
+presets     = yes   # Presets 280/320/380 °C, 0.2 KB
+
+# Computer
+memview     = yes   # Memory viewer on the screen, 1.0 KB
+usb         = yes   # USB mode (live memory), 3.0 KB
+backup      = yes   # Save/restore the settings on the page, also turns on USB, 0.4 KB
+timetable   = no    # Timetable from CSV and time, also turns on USB, 1.6 KB
+rtc         = no    # DS3231 clock, also turns on the timetable and USB, 1.2 KB

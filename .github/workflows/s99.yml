@@ -1,0 +1,148 @@
+name: "S99: build the .hex file"
+
+# By hand: Actions > "S99: build the .hex file" > Run workflow, tick the add-ons.
+# Or change yes/no in tools/s99/choice.txt and save: the build starts by itself.
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "Language of the iron and of the PC page"
+        type: choice
+        options: [EN, PL]
+        default: EN
+      truetemp:
+        description: "Soldering: True temperature of the 5.5 ohm tip (heating in portions), 1.5 KB"
+        type: boolean
+        default: true
+      calibration:
+        description: "Soldering: Temperature calibration at 4 points, 1.7 KB"
+        type: boolean
+        default: true
+      profiles:
+        description: "Soldering: Profiles of 4 tips, 1.0 KB"
+        type: boolean
+        default: true
+      graph:
+        description: "Soldering: Graph of temperature and power while heating, 0.8 KB"
+        type: boolean
+        default: true
+      counters:
+        description: "Soldering: Counters of heating time and energy, 1.5 KB"
+        type: boolean
+        default: true
+      tetris:
+        description: "Games: Tetris, 1.5 KB"
+        type: boolean
+        default: true
+      racing:
+        description: "Games: Racing, 1.2 KB"
+        type: boolean
+        default: true
+      wolf:
+        description: "Games: Wolf and eggs, 1.3 KB"
+        type: boolean
+        default: true
+      arkanoid:
+        description: "Games: Arkanoid, 1.1 KB"
+        type: boolean
+        default: true
+      pong:
+        description: "Games: Pong, 0.7 KB"
+        type: boolean
+        default: true
+      snake:
+        description: "Games: Snake, 1.3 KB"
+        type: boolean
+        default: true
+      doom:
+        description: "Games: Mini Doom, 5.1 KB"
+        type: boolean
+        default: true
+      calculator:
+        description: "Tools: BIN/HEX/DEC calculator, 1.8 KB"
+        type: boolean
+        default: true
+      dice:
+        description: "Tools: Dice, 0.4 KB"
+        type: boolean
+        default: true
+      cheatsheet:
+        description: "Tools: Electronics cheat sheet, 6.9 KB"
+        type: boolean
+        default: true
+      elements:
+        description: "Tools: Periodic table, 9.5 KB"
+        type: boolean
+        default: true
+      tunes:
+        description: "Tools: Tunes, 1.6 KB"
+        type: boolean
+        default: true
+      owntunes:
+        description: "Tools: Own RTTTL tunes from the page, also turns on Tunes and USB, 0.6 KB"
+        type: boolean
+        default: true
+      presets:
+        description: "Tools: Presets 280/320/380 °C, 0.2 KB"
+        type: boolean
+        default: true
+      memview:
+        description: "Computer: Memory viewer on the screen, 1.0 KB"
+        type: boolean
+        default: true
+      usb:
+        description: "Computer: USB mode (live memory), 3.0 KB"
+        type: boolean
+        default: true
+      backup:
+        description: "Computer: Save/restore the settings on the page, also turns on USB, 0.4 KB"
+        type: boolean
+        default: true
+      timetable:
+        description: "Computer: Timetable from CSV and time, also turns on USB, 1.6 KB"
+        type: boolean
+        default: false
+      rtc:
+        description: "Computer: DS3231 clock, also turns on the timetable and USB, 1.2 KB"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - addon
+    paths:
+      - tools/s99/choice.txt
+
+permissions:
+  contents: read
+
+jobs:
+  hex:
+    runs-on: ubuntu-24.04
+    container:
+      image: alpine:3.21
+    env:
+      TZ: Europe/Warsaw
+    steps:
+      - name: Install the compiler
+        run: |
+          apk add --no-cache gcc-arm-none-eabi g++-arm-none-eabi newlib-arm-none-eabi findutils python3 py3-pip make git bash tzdata
+          python3 -m pip install --break-system-packages bdflib pyyaml
+
+      - uses: actions/checkout@v7
+
+      - name: Build
+        env:
+          FORM: ${{ toJSON(inputs) }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/s99/choose.py --build
+          mkdir ready
+          cp source/Hexfile/S99_IronOS_*.hex ready/
+          if ls source/Hexfile/S99_memory_*.html 2>/dev/null; then cp source/Hexfile/S99_memory_*.html ready/; fi
+          if grep -q 'id="timetableUpload"' ready/*.html 2>/dev/null; then cp tools/s99/pc/timetable_example.csv ready/; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: S99_IronOS
+          path: ready/
+          if-no-files-found: error
