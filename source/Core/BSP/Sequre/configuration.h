@@ -272,9 +272,13 @@
 #define MCU_TEMP_CUTOFF_C            95 // Die temperature (referenced to the handle NTC at boot) above which the output is cut
 #define ENFORCE_HARDWARE_MAX_WATTAGE 1  // Always cap the PID output at HARDWARE_MAX_WATTAGE_X10 (also on DC input, where there is no PD supply limit)
 
-#define TIP_THERMAL_MASS          8   // X10 watts to raise 1 deg C in 1 second (only the BSP accessor uses it now, the PID below does the control)
-#define TIP_THERMAL_INERTIA       128 // Idem; with the self-decaying integrator this settled ~10 C below the set point (P-only near the set point, ~1.25 W per C)
-#define THERMAL_RUNAWAY_TIME_SEC  10
+#define TIP_THERMAL_MASS    8   // X10 watts to raise 1 deg C in 1 second (only the BSP accessor uses it now, the PID below does the control)
+#define TIP_THERMAL_INERTIA 128 // Idem; with the self-decaying integrator this settled ~10 C below the set point (P-only near the set point, ~1.25 W per C)
+#ifdef ADDON_TRUETEMP
+#define THERMAL_RUNAWAY_TIME_SEC 14 // A new reading comes only every 3 s
+#else
+#define THERMAL_RUNAWAY_TIME_SEC 10
+#endif
 #define THERMAL_RUNAWAY_TEMP_C    10
 #define THERMAL_RUNAWAY_ENERGY_J  300 // Full power (73 W) gets there in 4 s, so a dead sensor is caught sooner than by the time alone
 #define THERMAL_RUNAWAY_MARGIN_C  1   // The PID below has an I term, so a reading that stays below the set point is not normal
@@ -326,7 +330,11 @@
 #define FS2711_CHECK_BOTH_I2C_BUSES // S99 v1.5 moved the FS2711 to its own I2C bus; probe both at boot
 #define I2C_SOFT_BUS_1              // For now we are doing software I2C to get around hardware chip issues
 #define OLED_I2CBB2
+#ifdef ADDON_TRUETEMP
+#define FILTER_DISPLAYED_TIP_TEMP 20 // About 1 s
+#else
 #define FILTER_DISPLAYED_TIP_TEMP 4 // Filtering for GUI display
+#endif
 
 #define MODEL_HAS_DCDC // No DC/DC, but the fast PWM (duty capped at the supply current) behaves like one, so PD can pick max voltage
 #endif                 /* S99 */

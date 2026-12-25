@@ -21,9 +21,17 @@ extern "C" {
 volatile bool heaterBlocked = false; // 1 = the heater is off whatever the PID wants (an add-on is open)
 }
 #endif
-const uint16_t       powerPWM         = 255;
-static const uint8_t holdoffTicks     = 15; // delay of 8 ish ms
+const uint16_t powerPWM = 255;
+#ifdef ADDON_TRUETEMP
+static const uint8_t holdoffTicks = 43; // 8 ms at 188 us per tick
+#else
+static const uint8_t holdoffTicks = 15; // delay of 8 ish ms
+#endif
 static const uint8_t tempMeasureTicks = 15;
+
+#ifdef ADDON_TRUETEMP
+volatile bool tipDriven = false; // Heater used in the present TIM2 cycle
+#endif
 
 uint16_t totalPWM = powerPWM + tempMeasureTicks + holdoffTicks; // htim2.Init.Period, the full PWM cycle
 
@@ -319,6 +327,9 @@ uint32_t getTipDutyX1024() {
 
 // Only drive the active socket
 static inline void setTipDriveDuty(uint16_t duty) {
+#ifdef ADDON_TRUETEMP
+  tipDriven = duty > 0;
+#endif
 #ifdef PWM2_Out_CHANNEL
   if (getTipSocketsShorted()) {
     duty = 0;

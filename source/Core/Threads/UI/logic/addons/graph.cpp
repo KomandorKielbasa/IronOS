@@ -6,6 +6,7 @@
 #include "TipThermoModel.h"
 #include "addons.hpp"
 #include "main.hpp"
+#include "portions.hpp"
 #include "power.hpp"
 #include <string.h>
 
@@ -61,6 +62,11 @@ bool graphDraw() { // true = drawn, the ordinary screen is not needed
   clear();
   int x = drawText(number(0, 0, st(t)), 0, "/");
   drawText(number(x, 0, st(target)), 0, getSettingValue(SettingsOptions::TemperatureInF) ? "°F" : "°C");
+#ifdef ADDON_TRUETEMP
+  if (tipNeedsRest() && readingExcess() > 30) { // how much too high the reading was right after the pulse: poor contact of the tip?
+    number(drawText(w > 99 ? 72 : 78, 0, "+"), 0, readingExcess());
+  } else
+#endif
   {
 #ifdef ADDON_PROFILES
     number(drawText(72, 0, "G"), 0, selectedTip() + 1);

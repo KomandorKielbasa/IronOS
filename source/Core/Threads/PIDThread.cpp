@@ -15,6 +15,9 @@
 #include "main.hpp"
 #include "power.hpp"
 #include "task.h"
+#ifdef ADDON_TRUETEMP
+#include "portions.hpp"
+#endif
 
 #ifdef POW_PD
 #if POW_PD == 1
@@ -116,7 +119,21 @@ void startPIDTask(void const *argument __unused) {
 
         x10WattsOut = getPIDResultX10Watts(PIDTempTarget, currentTipTempInC);
       }
+#ifdef ADDON_TRUETEMP
+      // The stock cartridge is heated in portions. The check gets their average power, as if the output was
+      // continuous, and more strictly: a reading stuck at the set point winds the holding power up slowly
+      const bool inPortions = tipNeedsRest();
+      if (inPortions) {
+        x10WattsOut = portions(PIDTempTarget > 0 ? PIDTempTarget : 0, currentTipTempInC, readingSettled(), getX10WattageLimits());
+      }
+      const bool nearTarget  = currentTipTempInC + 30 > PIDTempTarget;
+      const bool heaterCheck = detectThermalRunaway(currentTipTempInC, PIDTempTarget > 0 ? PIDTempTarget : 0, inPortions ? portionsAverage() * (nearTarget ? 9 : 5) / 3 : x10WattsOut);
+      if (inPortions && heaterCheck) {
+        portions(0, 0, false, 0);
+      }
+#else
       const bool heaterCheck = detectThermalRunaway(currentTipTempInC, PIDTempTarget > 0 ? PIDTempTarget : 0, x10WattsOut);
+#endif
       if (heaterCheck) {
         x10WattsOut = 0;
       }

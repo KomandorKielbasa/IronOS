@@ -101,6 +101,15 @@ TemperatureType_t getTipTemp(void) {
 #ifdef FILTER_DISPLAYED_TIP_TEMP
   static history<TemperatureType_t, FILTER_DISPLAYED_TIP_TEMP> Filter_Temp;
   TemperatureType_t                                            reading = getSettingValue(SettingsOptions::TemperatureInF) ? TipThermoModel::getTipInF() : TipThermoModel::getTipInC();
+#ifdef ADDON_TRUETEMP
+  static TickType_t last = 0;
+  if (!last || xTaskGetTickCount() - last > TICKS_SECOND / 2) { // Back from another screen, or the first time: no old values
+    for (int i = 0; i < FILTER_DISPLAYED_TIP_TEMP; i++) {
+      Filter_Temp.update(reading);
+    }
+  }
+  last = xTaskGetTickCount();
+#endif
   Filter_Temp.update(reading);
   return Filter_Temp.average();
 

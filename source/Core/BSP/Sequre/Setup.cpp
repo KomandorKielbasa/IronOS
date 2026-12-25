@@ -8,6 +8,9 @@
 #include "BSP.h"
 #include "Pins.h"
 #include "history.hpp"
+#ifdef ADDON_TRUETEMP
+#include "portions.hpp"
+#endif
 #include "main.hpp"
 #include <stdint.h>
 #include <string.h>
@@ -191,6 +194,97 @@ uint16_t getTipRawTemp(uint8_t sample) {
   return filter.average();
 }
 #else
+#ifdef ADDON_TRUETEMP
+extern TaskHandle_t  pidTaskNotification;
+extern volatile bool tipDriven; // BSP.cpp
+
+/*
+ * The conversions started by TIM2 are over in some 15 us, so any interference goes straight into the reading. Repeat them
+ * once per TIM2 tick (188 us) for as long as the heater is off, and leave out the lowest and the highest result.
+ * Returns the sum of 4 conversions, like a single group.
+ */
+static uint16_t sampleTipWindow(const uint16_t first) {
+  // Called later than expected (or not by the PID thread): the heater is about to start, keep the first result
+  const uint16_t last = htim2.Instance->ARR - 3;
+  uint32_t       sum = first, tick = htim2.Instance->CNT;
+  uint16_t       low = first, high = first;
+  uint8_t        count = 1;
+  if (tick < htim2.Instance->CCR1 || xTaskGetCurrentTaskHandle() != pidTaskNotification) {
+    return first;
+  }
+  const uint32_t trigger = hadc1.Instance->CR2 & ADC_CR2_JEXTSEL;
+  __HAL_ADC_DISABLE_IT(&hadc1, ADC_IT_JEOC);
+  SET_BIT(hadc1.Instance->CR2, ADC_CR2_JEXTSEL); // All bits set: software start
+  for (;;) {
+    uint32_t now;
+    while ((now = htim2.Instance->CNT) == tick) {
+    }
+    if (now < htim2.Instance->CCR1 || now >= last) {
+      break;
+    }
+    tick = now;
+    __HAL_ADC_CLEAR_FLAG(&hadc1, ADC_FLAG_JSTRT | ADC_FLAG_JEOC);
+    SET_BIT(hadc1.Instance->CR2, ADC_CR2_JSWSTART);
+    while (!__HAL_ADC_GET_FLAG(&hadc1, ADC_FLAG_JEOC) && htim2.Instance->CNT == tick) {
+    }
+    if (!__HAL_ADC_GET_FLAG(&hadc1, ADC_FLAG_JEOC)) {
+      break;
+    }
+    const uint16_t value = hadc1.Instance->JDR1 + hadc1.Instance->JDR2 + hadc1.Instance->JDR3 + hadc1.Instance->JDR4;
+    sum += value;
+    low  = value < low ? value : low;
+    high = value > high ? value : high;
+    count++;
+  }
+  MODIFY_REG(hadc1.Instance->CR2, ADC_CR2_JEXTSEL, trigger);
+  __HAL_ADC_CLEAR_FLAG(&hadc1, ADC_FLAG_JSTRT | ADC_FLAG_JEOC);
+  __HAL_ADC_ENABLE_IT(&hadc1, ADC_IT_JEOC);
+  return count < 3 ? first : (sum - low - high) / (count - 2);
+}
+
+/*
+ * With the stock ~5.5 ohm cartridge every heater pulse, however short, leaves the reading some 300 C too high, and it takes
+ * about 0.7 s to decay (measured on a S99). Such a reading is useless for the control and for the display, so the last good
+ * one is kept until it has settled: at least 4 cycles after the heater, and falling by less than 2.5 C per cycle.
+ */
+static const int32_t tipDropMax = 177;                   // 2.5 C per cycle
+static const int32_t tipRail    = ADC_MAX_READING - 768; // Saturated, looks steady but says nothing
+static const uint8_t tipRestMin = 4;
+static const uint8_t tipRestMax = 20; // 1.2 s, then take it as it is (no tip, noise)
+static bool          tipFresh   = true;
+static int32_t       tipExcess  = 0;
+
+bool tipNeedsRest() { return getTipResistanceX10() >= 50; }
+bool readingSettled() { return tipFresh; }
+int  readingExcess() { return tipExcess / 71; }
+
+static uint16_t settledTip(const uint16_t reading, const uint8_t sample) {
+  static uint16_t kept = 0, before = 0;
+  static uint8_t  rest = tipRestMax;
+  if (!sample) {
+    return kept;
+  }
+  const int32_t drop = (int32_t)before - reading;
+  if (tipDriven) {
+    rest = 0;
+  } else if (rest < tipRestMax) {
+    rest++;
+  }
+  before              = reading;
+  tipFresh            = rest >= tipRestMax || (rest >= tipRestMin && drop <= tipDropMax && reading < tipRail);
+  static int32_t peak = 0; // First reading after the heater
+  if (rest <= 1) {
+    peak = reading;
+  } else if (tipFresh && peak) {
+    tipExcess = peak - reading;
+    peak      = 0;
+  }
+  if (tipFresh || !kept) {
+    kept = reading;
+  }
+  return kept;
+}
+#endif
 
 // Returns either average or instant value. When sample is set the samples from the injected ADC are copied to the filter and then the raw reading is returned
 uint16_t getTipRawTemp(uint8_t sample) {
@@ -202,10 +296,22 @@ uint16_t getTipRawTemp(uint8_t sample) {
     latestADC += hadc1.Instance->JDR2;
     latestADC += hadc1.Instance->JDR3;
     latestADC += hadc1.Instance->JDR4;
+#ifdef ADDON_TRUETEMP
+    latestADC = sampleTipWindow(latestADC);
+#endif
     latestADC <<= 1;
     filter.update(latestADC);
+#ifdef ADDON_TRUETEMP
+    const uint16_t settled = settledTip(latestADC, 1);
+    return tipNeedsRest() ? settled : latestADC;
+#endif
     return latestADC;
   }
+#ifdef ADDON_TRUETEMP
+  if (tipNeedsRest()) {
+    return settledTip(0, 0);
+  }
+#endif
   return filter.average();
 }
 #endif /* TIP2_TEMP_ADC1_CHANNEL */

@@ -165,7 +165,7 @@ ifeq ($(model),S99)
 # Run "make clean" after changing the list. Described in tools/s99/README.md
 S99_GAMES:=tetris racing wolf arkanoid pong snake doom
 S99_MENU:=$(S99_GAMES) calibration profiles backup timetable rtc calculator dice cheatsheet elements tunes owntunes counters graph memview usb
-S99_NO_MENU:=presets holdentry
+S99_NO_MENU:=presets holdentry truetemp
 S99_COMMA:=,
 S99_CHOICE:=$(subst $(S99_COMMA), ,$(addons))
 S99_CHOICE:=$(if $(filter all,$(S99_CHOICE)),$(S99_MENU) $(S99_NO_MENU),$(S99_CHOICE))

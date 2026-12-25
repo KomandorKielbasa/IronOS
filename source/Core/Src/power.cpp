@@ -8,6 +8,9 @@
 #include <BSP.h>
 #include <Settings.h>
 #include <power.hpp>
+#ifdef ADDON_TRUETEMP
+#include "portions.hpp"
+#endif
 #ifdef ADDON_COUNTERS
 void     countersPower(uint32_t x10W); // counters.cpp
 uint32_t getTipDutyX1024();            // BSP.cpp
@@ -37,6 +40,11 @@ void setTipX10Watts(int32_t mw) {
   setTipPWM(outputPWMLevel, shouldUseFastPWM);
   uint32_t actualMilliWatts = PWMToX10Watts(outputPWMLevel, 0);
 
+#ifdef ADDON_TRUETEMP
+  if (tipNeedsRest()) {
+    actualMilliWatts = portionsAverage(); // Only for the display
+  }
+#endif
   x10WattHistory.update(actualMilliWatts);
 #ifdef ADDON_COUNTERS
   countersPower(availableW10(0) * getTipDutyX1024() / 1024);
