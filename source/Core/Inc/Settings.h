@@ -81,8 +81,14 @@ enum SettingsOptions {
   BuzzerEnabled                  = 56, // Buzzer on/off (devices with a buzzer)
   LEDMode                        = 57, // Status LED mode
   CalibrationOffset2             = 58, // Calibration offset for the second tip socket
+#ifdef ADDON_PROFILES
+  TipProfile = 59, // Selected tip profile (S99 add-ons). Lives here so that it is saved together with the resistance and temperature
+  //
+  SettingsOptionsLength = 60, // End marker
+#else
   //
   SettingsOptionsLength = 59, // End marker
+#endif
 };
 
 // For every setting we need to store the min/max/increment values

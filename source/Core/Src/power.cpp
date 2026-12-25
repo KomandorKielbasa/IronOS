@@ -8,6 +8,10 @@
 #include <BSP.h>
 #include <Settings.h>
 #include <power.hpp>
+#ifdef ADDON_COUNTERS
+void     countersPower(uint32_t x10W); // counters.cpp
+uint32_t getTipDutyX1024();            // BSP.cpp
+#endif
 
 static int32_t PWMToX10Watts(uint8_t pwm, uint8_t sample);
 const int      fastPWMChangeoverPoint     = 128;
@@ -34,6 +38,9 @@ void setTipX10Watts(int32_t mw) {
   uint32_t actualMilliWatts = PWMToX10Watts(outputPWMLevel, 0);
 
   x10WattHistory.update(actualMilliWatts);
+#ifdef ADDON_COUNTERS
+  countersPower(availableW10(0) * getTipDutyX1024() / 1024);
+#endif
 }
 
 uint32_t availableW10(uint8_t sample) {

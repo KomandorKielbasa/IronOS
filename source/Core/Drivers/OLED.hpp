@@ -89,6 +89,9 @@ public:
   // command path some panels need and the shared bulk Transmit() path)
   static void refresh();
   static void setDisplayState(DisplayState state);
+#ifdef ADDONS
+  static uint8_t *stripAddress(int idx) { return stripPointers[idx]; } // 8 rows of the screen, for the add-ons that draw pixels
+#endif
 
   // Set the rotation for the screen
   static void setRotation(bool leftHanded);

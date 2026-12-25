@@ -2,6 +2,9 @@
 #include "OperatingModes.h"
 #include "SolderingCommon.h"
 #include "ui_drawing.hpp"
+#ifdef ADDONS
+#include "addons.hpp"
+#endif
 // State 1 = button locking  (0:unlocked+released, 1:unlocked, 2:locked, 3:locked+released)
 // State 2 = boost mode
 // State 3 = buzzer timer
@@ -83,6 +86,12 @@ OperatingMode handleSolderingButtons(const ButtonState buttons, guiContext *cxt)
         warnUser(translatedString(Tr->UnlockingKeysString), buttons);
       }
     }
+#ifdef ADDON_GRAPH
+    else if (cxt->scratch_state.state1 == 0) { // once per press
+      graphToggle();
+      cxt->scratch_state.state1 = 1;
+    }
+#endif
     break;
   default:
     break;
@@ -138,12 +147,27 @@ OperatingMode gui_solderingMode(const ButtonState buttons, guiContext *cxt) {
     setBuzzer(false);
   }
 
+#ifdef ADDONS
+  countersStep();
+#endif
   // Draw in the screen details
-  if (getSettingValue(SettingsOptions::DetailedSoldering)) {
+#ifdef ADDON_GRAPH
+  const bool graph = graphDraw();
+#else
+  const bool graph = false;
+#endif
+  if (graph) {
+    // Already drawn
+  } else if (getSettingValue(SettingsOptions::DetailedSoldering)) {
     ui_draw_soldering_power_status(cxt->scratch_state.state2);
   } else {
     ui_draw_soldering_basic_status(cxt->scratch_state.state2);
   }
+#ifdef ADDON_PROFILES
+  if (!graph) {
+    tipLabelSoldering();
+  }
+#endif
 
   bool detailedView = getSettingValue(SettingsOptions::DetailedIDLE) && getSettingValue(SettingsOptions::DetailedSoldering);
   // Check if we should bail due to undervoltage for example

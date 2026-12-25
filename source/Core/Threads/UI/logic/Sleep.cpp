@@ -1,5 +1,8 @@
 #include "OperatingModes.h"
 #include "ui_drawing.hpp"
+#ifdef ADDONS
+#include "addons.hpp"
+#endif
 OperatingMode gui_SolderingSleepingMode(const ButtonState buttons, guiContext *cxt) {
 #ifdef NO_SLEEP_MODE
   return OperatingMode::Soldering;
@@ -29,6 +32,9 @@ OperatingMode gui_SolderingSleepingMode(const ButtonState buttons, guiContext *c
       currentTempTargetDegC = min(getSettingValue(SettingsOptions::SleepTemp), getSettingValue(SettingsOptions::SolderingTemp));
     }
   }
+#ifdef ADDONS
+  countersStep();
+#endif
   // draw the lcd
   uint16_t tipTemp = getSettingValue(SettingsOptions::TemperatureInF) ? TipThermoModel::getTipInF() : TipThermoModel::getTipInC();
 

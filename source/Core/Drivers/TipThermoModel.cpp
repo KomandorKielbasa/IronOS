@@ -13,6 +13,9 @@
 #include "configuration.h"
 #include "main.hpp"
 #include "power.hpp"
+#ifdef ADDON_CALIBRATION
+TemperatureType_t tipCalibration(TemperatureType_t); // tips.cpp
+#endif
 /*
  * The hardware is laid out  as a non-inverting op-amp
  * There is a pullup of 39k(TS100) from the +ve input to 3.9V (1M pulup on TS100)
@@ -85,6 +88,9 @@ TemperatureType_t TipThermoModel::convertFtoC(TemperatureType_t degF) {
 TemperatureType_t TipThermoModel::getTipInC(bool sampleNow) {
   TemperatureType_t currentTipTempInC = TipThermoModel::convertTipRawADCToDegC(getTipRawTemp(sampleNow));
   currentTipTempInC += getHandleTemperature(sampleNow) / 10; // Add handle offset
+#ifdef ADDON_CALIBRATION
+  currentTipTempInC = tipCalibration(currentTipTempInC);
+#endif
 
   if (currentTipTempInC < 0) {
     return 0;
@@ -104,6 +110,9 @@ TemperatureType_t TipThermoModel::getTipMaxInC() {
 #else
   TemperatureType_t maximumTipTemp = TipThermoModel::convertTipRawADCToDegC(ADC_MAX_READING - 1);
   maximumTipTemp += getHandleTemperature(0) / 10; // Add handle offset
+#ifdef ADDON_CALIBRATION
+  maximumTipTemp = tipCalibration(maximumTipTemp);
+#endif
   return maximumTipTemp - 1;
 #endif
 }

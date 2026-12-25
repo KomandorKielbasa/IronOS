@@ -30,6 +30,9 @@ bool sanitiseSettings();
 const SettingConstants settingsConstants[(int)SettingsOptions::SettingsOptionsLength] = {
     //{                   min,                               max,         increment,                      default}
 $SETTINGSTABLE
+#ifdef ADDON_PROFILES
+    {0, 3, 1, 0}, // TipProfile
+#endif
 };
 static_assert((sizeof(settingsConstants) / sizeof(SettingConstants)) == ((int)SettingsOptions::SettingsOptionsLength));
 

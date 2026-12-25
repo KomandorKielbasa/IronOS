@@ -17,6 +17,26 @@ OperatingMode gui_solderingTempAdjust(const ButtonState buttonIn, guiContext *cx
     }
   }
 
+#ifdef ADDON_PRESETS
+  // Both buttons held: next preset
+  static bool presetDone = false;
+  if (buttons == BUTTON_BOTH_LONG && !presetDone) {
+    static const uint16_t presets[] = {280, 320, 380};
+    const bool            inF       = getSettingValue(SettingsOptions::TemperatureInF);
+    uint16_t              next      = 0;
+    for (uint16_t p : presets) {
+      const uint16_t t = inF ? TipThermoModel::convertCtoF(p) : p;
+      if (!next && t > getSettingValue(SettingsOptions::SolderingTemp)) {
+        next = t;
+      }
+    }
+    if (!next) {
+      next = inF ? TipThermoModel::convertCtoF(presets[0]) : presets[0];
+    }
+    setSettingValue(SettingsOptions::SolderingTemp, next);
+  }
+  presetDone = buttons == BUTTON_BOTH_LONG;
+#endif
   int16_t delta = 0;
   switch (buttons) {
   case BUTTON_NONE:

@@ -191,6 +191,7 @@ uint16_t getTipRawTemp(uint8_t sample) {
   return filter.average();
 }
 #else
+
 // Returns either average or instant value. When sample is set the samples from the injected ADC are copied to the filter and then the raw reading is returned
 uint16_t getTipRawTemp(uint8_t sample) {
   static history<uint16_t, ADC_FILTER_LEN> filter = {{0}, 0, 0};

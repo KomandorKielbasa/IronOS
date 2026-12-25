@@ -389,6 +389,11 @@
 #ifdef MODEL_S60P
 #define FLASH_LOGOADDR      (0x08000000 + (126 * 1024))
 #define SETTINGS_START_PAGE (0x08000000 + (127 * 1024))
+#elif defined(MODEL_S99) && defined(ADDONS)
+// 128K flash (whole of it read and the stock firmware keeps its settings in the last page). Code up to 118K, then the
+// pages of the add-ons, see addons.hpp: tunes (2), counters (2), tips (1), timetable (2). Then logo and settings. 0801FC00 belongs to the stock firmware.
+#define FLASH_LOGOADDR      (0x08000000 + (125 * 1024))
+#define SETTINGS_START_PAGE (0x08000000 + (126 * 1024))
 #elif defined(MODEL_S99) || defined(MODEL_Si012ProMax)
 // 80K usable flash, code region is 78K (see Makefile); logo + settings are the two 1K pages after it
 #define FLASH_LOGOADDR      (0x08000000 + (78 * 1024))

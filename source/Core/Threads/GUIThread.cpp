@@ -27,6 +27,9 @@ extern "C" {
 #include "stdlib.h"
 #include "string.h"
 #include "ui_drawing.hpp"
+#ifdef ADDONS
+#include "addons.hpp"
+#endif
 #ifdef POW_PD
 #include "USBPD.h"
 #include "pd.h"
@@ -81,6 +84,9 @@ OperatingMode guiHandleDraw(void) {
     newMode = OperatingMode::InitialisationDone;
 #endif
   case OperatingMode::StartupLogo:
+#ifdef ADDONS
+    greeting();
+#endif
     showBootLogo();
 #ifdef BUZZER_STARTUP_CHIRP
     // Short start-up chirp. Done here rather than in postRToSInit(): that runs right before the USB-PD
@@ -232,6 +238,9 @@ OperatingMode handle_post_init_state() {
 /* StartGUITask function */
 void startGUITask(void const *argument) {
   (void)argument;
+#ifdef ADDON_TIMETABLE
+  timeAfterStart();
+#endif
   prepareTranslations();
 
   OLED::initialize(); // start up the LCD
@@ -257,6 +266,11 @@ void startGUITask(void const *argument) {
   for (;;) {
     guiRenderLoop();
     resetWatchdog();
+#ifdef ADDONS
+    if (xTaskGetTickCount() - startRender > TICKS_SECOND) {
+      startRender = xTaskGetTickCount(); // after a blocking screen: do not catch up on the missed frames
+    }
+#endif
     vTaskDelayUntil(&startRender, TICKS_100MS * 4 / 10); // Try and maintain 20-25fps ish update rate, way to fast but if we can its nice
   }
 }

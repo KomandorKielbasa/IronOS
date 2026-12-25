@@ -14,8 +14,13 @@
 #include "main.hpp"
 #include <IRQ.h>
 
-volatile uint16_t    PWMSafetyTimer   = 0;
-volatile uint8_t     pendingPWM       = 0;
+volatile uint16_t PWMSafetyTimer = 0;
+volatile uint8_t  pendingPWM     = 0;
+#ifdef ADDONS
+extern "C" {
+volatile bool heaterBlocked = false; // 1 = the heater is off whatever the PID wants (an add-on is open)
+}
+#endif
 const uint16_t       powerPWM         = 255;
 static const uint8_t holdoffTicks     = 15; // delay of 8 ish ms
 static const uint8_t tempMeasureTicks = 15;
@@ -297,6 +302,18 @@ void setTipPWM(const uint8_t pulse, const bool shouldUseFastModePWM) {
   getTipChopDutyX256(); // Re-evaluate the supply current cap every PID cycle (voltage / PDO / user limit can change)
 #endif
 }
+#ifdef ADDON_COUNTERS
+// Duty of the running fast PWM in 1/1024, after its coarse steps and the current cap: what the energy counter needs
+uint32_t getTipDutyX1024() {
+  uint32_t duty = pendingPWM / 4;
+#ifdef TIP_CURRENT_LIMIT_CHOP
+  if (duty > tipDutyCapTicks) {
+    duty = tipDutyCapTicks;
+  }
+#endif
+  return duty * 1024 / (htim4.Instance->ARR + 1);
+}
+#endif
 // These are called by the HAL after the corresponding events from the system
 // timers.
 
@@ -329,7 +346,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     // active driving state.
     // While we could assume this could never happen, its a small price for
     // increased safety
+#ifdef ADDONS
+    if (PWMSafetyTimer == 0 || heaterBlocked) {
+#else
     if (PWMSafetyTimer == 0) {
+#endif
       setTipDriveDuty(0);
     } else {
       uint16_t duty = pendingPWM / 4; // 0..63 of the 65 tick fast PWM period

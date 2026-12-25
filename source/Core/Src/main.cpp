@@ -9,6 +9,9 @@
 #include "Settings.h"
 #include "cmsis_os.h"
 #include "power.hpp"
+#ifdef ADDONS_TIPS
+void tipsStart(); // tips.cpp
+#endif
 AccelType DetectedAccelerometerVersion = AccelType::Scanning;
 bool      settingsWereReset            = false;
 // FreeRTOS variables
@@ -41,6 +44,9 @@ int main(void) {
   resetWatchdog();
   // Testing for which accelerometer is mounted
   settingsWereReset = loadSettings(); // load the settings from flash
+#ifdef ADDONS_TIPS
+  tipsStart(); // before the first temperature reading
+#endif
 
   setTipX10Watts(0); // force tip off
 

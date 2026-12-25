@@ -158,7 +158,47 @@ else ifeq ($(model),$(filter $(model),S99 Si012ProMax))
 # The Si012 Pro Max uses the same 0x4C00 bootloader (Ralim/IronOS#2124) and CKS32F103 part.
 bootldr_size=0x4c00
 DEVICE_DFU_ADDRESS=0x08004c00
+ifeq ($(model),S99)
+# Add-ons, off by default (plain IronOS): addons=all, or a list such as addons=tetris,timetable,presets.
+# addons_date=YYYYMMDD sets the date shown on the screen. tools/s99/choose.py does all of this from a menu.
+# With lang=PL the add-ons speak Polish, with any other language English.
+# Run "make clean" after changing the list. Described in tools/s99/README.md
+S99_GAMES:=tetris racing wolf arkanoid pong snake doom
+S99_MENU:=$(S99_GAMES) calibration profiles backup timetable rtc calculator dice cheatsheet elements tunes owntunes counters graph memview usb
+S99_NO_MENU:=presets holdentry
+S99_COMMA:=,
+S99_CHOICE:=$(subst $(S99_COMMA), ,$(addons))
+S99_CHOICE:=$(if $(filter all,$(S99_CHOICE)),$(S99_MENU) $(S99_NO_MENU),$(S99_CHOICE))
+ifneq ($(filter-out $(S99_MENU) $(S99_NO_MENU),$(S99_CHOICE)),)
+$(error Unknown addons: $(filter-out $(S99_MENU) $(S99_NO_MENU),$(S99_CHOICE)). Available: all $(S99_MENU) $(S99_NO_MENU))
+endif
+# The clock only serves the timetable, and the timetable is uploaded over USB
+S99_CHOICE+=$(if $(filter rtc,$(S99_CHOICE)),timetable)
+S99_CHOICE+=$(if $(filter owntunes,$(S99_CHOICE)),tunes)
+S99_CHOICE+=$(if $(filter timetable backup owntunes rtc,$(S99_CHOICE)),usb)
+S99_CHOICE:=$(sort $(S99_CHOICE))
+DEV_GLOBAL_DEFS+=$(foreach d,$(S99_CHOICE),-D ADDON_$(shell echo $(d) | tr a-z A-Z))
+ifneq ($(filter $(S99_GAMES),$(S99_CHOICE)),)
+DEV_GLOBAL_DEFS+=-D ADDONS_GAMES
+endif
+ifneq ($(filter calibration profiles,$(S99_CHOICE)),)
+DEV_GLOBAL_DEFS+=-D ADDONS_TIPS
+endif
+ifneq ($(filter $(S99_MENU),$(S99_CHOICE)),)
+DEV_GLOBAL_DEFS+=-D ADDONS
+ifeq ($(lang),PL)
+DEV_GLOBAL_DEFS+=-D ADDONS_PL
+endif
+ifneq ($(addons_date),)
+DEV_GLOBAL_DEFS+=-D ADDONS_DATE_NR=$(addons_date)
+endif
+flash_size=118k
+else
 flash_size=78k
+endif
+else
+flash_size=78k
+endif
 else
 flash_size=62k
 # S60 or T55

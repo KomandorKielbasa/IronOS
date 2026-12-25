@@ -15,6 +15,9 @@
 #include "configuration.h"
 #include <string.h> // for memset
 bool sanitiseSettings();
+#ifdef ADDONS_TIPS
+void tipsErase(); // tips.cpp
+#endif
 
 /*
  * Used to constrain the QC 3.0 Voltage selection to suit hardware.
@@ -119,6 +122,9 @@ void resetSettings() {
   memset((void *)&systemSettings, 0xFF, sizeof(systemSettingsType));
   sanitiseSettings();
   saveSettings(); // Save defaults
+#ifdef ADDONS_TIPS
+  tipsErase();
+#endif
 }
 
 void setSettingValue(const enum SettingsOptions option, const uint16_t newValue) {
